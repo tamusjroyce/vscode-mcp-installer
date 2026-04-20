@@ -1,0 +1,48 @@
+{
+  "name": "vscode-mcp-installer",
+  "displayName": "MCP Installer",
+  "description": "Install MCP servers from a URL or file path",
+  "version": "0.0.1",
+  "license": "MIT",
+  "publisher": "change-me-publisher",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "mcp-installer.install",
+        "title": "MCP Installer",
+        "category": "MCP"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "configure": "node scripts/configure.js",
+    "build:vsix": "node scripts/build.js",
+    "install:vsix": "node scripts/install.js",
+    "bump-version": "node scripts/bump-version.js",
+    "publish:extension": "node scripts/publish.js",
+    "pretest": "npm run compile",
+    "lint": "eslint src"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.6.2",
+    "@types/adm-zip": "^0.5.7",
+    "@types/vscode": "^1.90.0",
+    "@types/node": "20.x",
+    "eslint": "^9.25.1",
+    "ovsx": "^0.10.2",
+    "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  }
+}
