@@ -1,0 +1,25 @@
+{
+  "name": "sandbox-prerun-helper",
+  "displayName": "Sandbox Pre-Run Helper",
+  "description": "Guided pre-run workflow for sandboxed MCP installs.",
+  "version": "0.0.1",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:sandboxPreRunHelper.startWalkthrough"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "sandboxPreRunHelper.startWalkthrough",
+        "title": "Sandbox Helper: Start Pre-Run Walkthrough"
+      }
+    ]
+  }
+}

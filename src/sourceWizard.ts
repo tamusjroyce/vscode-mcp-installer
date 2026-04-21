@@ -1475,26 +1475,55 @@ function buildCodeLaunchArgs(targetPath: string, runPreRunCommandsTask: boolean)
 
 async function launchWindowsSandbox(scanRoot: string, runPreRunCommandsTask: boolean): Promise<void> {
   const sentinelPath = path.join(scanRoot, '.mcp-installer-sandbox-done');
+  const launchScriptPath = path.join(scanRoot, '.mcp-installer-launch.cmd');
+  const hostCodeExecutable = await resolveWindowsCodeExecutablePath();
+  const hostCodeDir = path.dirname(hostCodeExecutable);
+  const sandboxCodeExecutable = `C:\\vscode-app\\${path.basename(hostCodeExecutable)}`;
 
   // Remove any leftover sentinel from a previous run.
   try { await fs.rm(sentinelPath, { force: true }); } catch { /* ignore */ }
 
-  // The LogonCommand writes the sentinel after VS Code exits inside the sandbox.
-  const codeCommand = runPreRunCommandsTask
-    ? 'code --new-window --wait --command workbench.action.tasks.build C:\\workspace'
-    : 'code --new-window --wait C:\\workspace';
+  // The launcher script writes the sentinel after VS Code exits inside the sandbox.
+  const codeArgs = [
+    '--new-window',
+    '--wait',
+    '--user-data-dir',
+    'C:\\workspace\\.mcp-installer-vscode-data'
+  ];
+
+  if (runPreRunCommandsTask) {
+    codeArgs.push('--command', 'workbench.action.tasks.build');
+  }
+
+  codeArgs.push('C:\\workspace');
+
+  const codeCommand = quoteWindowsCommand([sandboxCodeExecutable, ...codeArgs]);
+  const launchScript = [
+    '@echo off',
+    'setlocal',
+    `${codeCommand}`,
+    'if errorlevel 1 exit /b %errorlevel%',
+    'echo done > C:\\workspace\\.mcp-installer-sandbox-done',
+    'endlocal'
+  ].join('\r\n');
+  await fs.writeFile(launchScriptPath, `${launchScript}\r\n`, 'utf8');
 
   const wsb = [
     '<Configuration>',
     '  <MappedFolders>',
     '    <MappedFolder>',
-    `      <HostFolder>${scanRoot}</HostFolder>`,
+    `      <HostFolder>${escapeXml(scanRoot)}</HostFolder>`,
     '      <SandboxFolder>C:\\workspace</SandboxFolder>',
     '      <ReadOnly>false</ReadOnly>',
     '    </MappedFolder>',
+    '    <MappedFolder>',
+    `      <HostFolder>${escapeXml(hostCodeDir)}</HostFolder>`,
+    '      <SandboxFolder>C:\\vscode-app</SandboxFolder>',
+    '      <ReadOnly>true</ReadOnly>',
+    '    </MappedFolder>',
     '  </MappedFolders>',
     '  <LogonCommand>',
-    `    <Command>cmd /c "${codeCommand} &amp;&amp; echo done > C:\\workspace\\.mcp-installer-sandbox-done"</Command>`,
+    '    <Command>cmd /c C:\\workspace\\.mcp-installer-launch.cmd</Command>',
     '  </LogonCommand>',
     '</Configuration>'
   ].join('\n');
@@ -1528,6 +1557,53 @@ async function launchWindowsSandbox(scanRoot: string, runPreRunCommandsTask: boo
       }
     }, pollIntervalMs);
   });
+}
+
+async function resolveWindowsCodeExecutablePath(): Promise<string> {
+  const candidates = [
+    process.execPath,
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code', 'Code.exe'),
+    path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Microsoft VS Code', 'Code.exe'),
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft VS Code', 'Code.exe')
+  ].filter((candidate) => candidate && candidate.toLowerCase().endsWith('.exe'));
+
+  for (const candidate of candidates) {
+    try {
+      await fs.access(candidate);
+      return candidate;
+    } catch {
+      // Try next candidate.
+    }
+  }
+
+  try {
+    const resolved = (await runProcessCapture('where', ['Code.exe'])).split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+    if (resolved) {
+      return resolved;
+    }
+  } catch {
+    // Ignore and fall through to failure.
+  }
+
+  throw new Error('Could not find Code.exe on the host machine for Windows Sandbox launch.');
+}
+
+function quoteWindowsCommand(parts: string[]): string {
+  return parts.map((part) => {
+    if (/^[A-Za-z0-9_./:\\-]+$/.test(part)) {
+      return part;
+    }
+    return `"${part.replace(/"/g, '""')}"`;
+  }).join(' ');
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
 async function runProcessCapture(command: string, args: string[]): Promise<string> {
